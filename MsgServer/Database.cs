@@ -319,6 +319,16 @@ namespace MsgServer
                     }
                 }
 
+                ServerKernel.Log.SaveLog("Loading gem drop configuration...", true);
+                var gemDropConfigs = new GemDropConfigRepository().FetchAll();
+                if (gemDropConfigs != null)
+                {
+                    foreach (var rule in gemDropConfigs)
+                    {
+                        ServerKernel.GemDropConfigs.Add(rule);
+                    }
+                }
+
                 var allItems = new ItemRepository().FetchAll();
                 if (allItems != null)
                 {

@@ -1,0 +1,16 @@
+using System.Collections.Generic;
+using DB.Entities;
+
+namespace DB.Repositories
+{
+    public class GemDropConfigRepository : HibernateDataRow<DbGemDropConfig>
+    {
+        public IList<DbGemDropConfig> FetchAll()
+        {
+            using (var pSession = SessionFactory.GameDatabase.OpenSession())
+                return pSession
+                    .CreateCriteria<DbGemDropConfig>()
+                    .List<DbGemDropConfig>();
+        }
+    }
+}

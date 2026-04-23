@@ -213,7 +213,7 @@ namespace MsgServer.Structures
             InteractionEffect special = InteractionEffect.NONE;
             int nDamage = m_pOwner.Attack(pTarget, ref special);
             int nTargetLifeLost = Math.Max(1, nDamage);
-            int nExp = (int)Math.Min(pTarget.MaxLife, nTargetLifeLost);
+            int nExp = Math.Max(1, (int)(Math.Min(pTarget.MaxLife, nTargetLifeLost) * 0.35f));
 
             if (m_pOwner.QueryStatus(FlagInt.FATAL_STRIKE) != null
                 && pTarget is Monster)
@@ -263,7 +263,7 @@ namespace MsgServer.Structures
                 int nAdditionExp = 0;
                 if (!pTarget.IsAlive)
                 {
-                    nAdditionExp = (int)(pTarget.MaxLife * 5 / 100);
+                    nAdditionExp = Math.Max(1, (int)(pTarget.MaxLife * 1 / 100));
                     nExp += nAdditionExp;
 
                     if (pOwnerUser != null)
@@ -1046,7 +1046,7 @@ namespace MsgServer.Structures
 
             int nExp = nDamage;
 
-            int nNameType = NAME_WHITE;
+            int nNameType = GetNameType(nAtkLev, nDefLev);
             int nDeltaLev = nAtkLev - nDefLev;
             if (nNameType == NAME_GREEN)
             {

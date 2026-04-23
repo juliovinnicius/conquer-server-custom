@@ -51,6 +51,8 @@ namespace MsgServer.Structures.Items
         private byte m_nPlus;
         private byte m_nDmg;
         private short m_nDura;
+        private SocketGem m_socketOne = SocketGem.NO_SOCKET;
+        private SocketGem m_socketTwo = SocketGem.NO_SOCKET;
         private uint m_idOwner;
         private uint m_dwAmount;
 
@@ -133,19 +135,18 @@ namespace MsgServer.Structures.Items
         #endregion
 
         #region Creation
-
         public bool Create(uint idNewMapItem, Map map, Point pos, uint idType, uint idOwner, byte nPlus, byte nDmg,
-            short nDura)
+            short nDura, SocketGem socketOne = SocketGem.NO_SOCKET, SocketGem socketTwo = SocketGem.NO_SOCKET)
         {
             if (ServerKernel.Itemtype.TryGetValue(idType, out m_pItemtype))
             {
-                return Create(idNewMapItem, map, pos, m_pItemtype, idOwner, nPlus, nDmg, nDura);
+                return Create(idNewMapItem, map, pos, m_pItemtype, idOwner, nPlus, nDmg, nDura, socketOne, socketTwo);
             }
             return false;
         }
 
         public bool Create(uint idNewMapItem, Map map, Point pos, DbItemtype idType, uint idOwner, byte nPlus, byte nDmg,
-            short nDura)
+            short nDura, SocketGem socketOne = SocketGem.NO_SOCKET, SocketGem socketTwo = SocketGem.NO_SOCKET)
         {
             if (map == null || idType == null) return false;
 
@@ -160,6 +161,8 @@ namespace MsgServer.Structures.Items
             m_nPlus = nPlus;
             m_nDmg = nDmg;
             m_nDura = nDura;
+            m_socketOne = socketOne;
+            m_socketTwo = socketTwo;
 
             m_pItemtype = idType;
             Type = m_pItemtype.Type;
@@ -307,8 +310,8 @@ namespace MsgServer.Structures.Items
 
                 m_pItem.Position = ItemPosition.FLOOR;
 
-                m_pItem.SocketOne = (SocketGem) m_pItemtype.Gem1;
-                m_pItem.SocketTwo = (SocketGem) m_pItemtype.Gem2;
+                m_pItem.SocketOne = m_socketOne > SocketGem.NO_SOCKET ? m_socketOne : (SocketGem)m_pItemtype.Gem1;
+                m_pItem.SocketTwo = m_socketTwo > SocketGem.NO_SOCKET ? m_socketTwo : (SocketGem)m_pItemtype.Gem2;
                 m_pItem.Effect = (ItemEffect) m_pItemtype.Magic1;
 
                 if (m_nPlus > 0)

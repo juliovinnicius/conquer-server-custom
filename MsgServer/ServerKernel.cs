@@ -117,6 +117,7 @@ namespace MsgServer
         // data that won't be ordered and are read-only
         public static List<MentorBattleLimit> MentorBattleLimits = new List<MentorBattleLimit>(400);
         public static List<DbMentorType> MentorTypes = new List<DbMentorType>();
+        public static List<DbGemDropConfig> GemDropConfigs = new List<DbGemDropConfig>();
         public static List<Generator> Generators = new List<Generator>();
         public static List<DbMonsterMagic> MonsterMagics = new List<DbMonsterMagic>();
         public static List<SpecialDrop> SpecialDrop = new List<SpecialDrop>();

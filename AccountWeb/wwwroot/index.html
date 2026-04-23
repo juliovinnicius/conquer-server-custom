@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cadastro de Conta</title>
+    <link rel="stylesheet" href="/site.css" />
+</head>
+<body>
+    <main class="page">
+        <section class="panel">
+            <p class="eyebrow">Carniato Conquer</p>
+            <h1>Criar Conta</h1>
+            <p class="intro">Cadastre uma conta nova sem mexer direto no banco. Use apenas letras e números na senha para evitar incompatibilidade com o cliente.</p>
+
+            <form id="register-form" class="form">
+                <label>
+                    <span>Login</span>
+                    <input id="username" name="username" type="text" maxlength="16" autocomplete="username" placeholder="Ex: Julio123" required />
+                </label>
+
+                <label>
+                    <span>Senha</span>
+                    <input id="password" name="password" type="password" maxlength="16" autocomplete="new-password" placeholder="6 a 16 letras ou números" required />
+                </label>
+
+                <label>
+                    <span>Confirmar senha</span>
+                    <input id="confirmPassword" name="confirmPassword" type="password" maxlength="16" autocomplete="new-password" placeholder="Repita a senha" required />
+                </label>
+
+                <button id="submit-button" type="submit">Criar conta</button>
+            </form>
+
+            <div id="message" class="message hidden"></div>
+
+            <div class="rules">
+                <p>Regras rápidas:</p>
+                <ul>
+                    <li>Login: 4 a 16 caracteres</li>
+                    <li>Senha: 6 a 16 caracteres</li>
+                    <li>Senha: apenas letras e números</li>
+                </ul>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const form = document.getElementById('register-form');
+        const messageBox = document.getElementById('message');
+        const submitButton = document.getElementById('submit-button');
+
+        function showMessage(text, success) {
+            messageBox.textContent = text;
+            messageBox.classList.remove('hidden', 'success', 'error');
+            messageBox.classList.add(success ? 'success' : 'error');
+        }
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            submitButton.disabled = true;
+            messageBox.classList.add('hidden');
+
+            const payload = {
+                username: document.getElementById('username').value,
+                password: document.getElementById('password').value,
+                confirmPassword: document.getElementById('confirmPassword').value
+            };
+
+            try {
+                const response = await fetch('/api/account/register', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+                showMessage(data.message || 'Resposta inesperada do servidor.', response.ok);
+                if (response.ok) {
+                    form.reset();
+                }
+            } catch (error) {
+                showMessage('Não foi possível comunicar com o site de cadastro.', false);
+            } finally {
+                submitButton.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>

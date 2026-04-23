@@ -1,5 +1,6 @@
 ﻿using MsgServer.Network.GameServer.Npcs;
 using MsgServer.Network.GameServer.Npcs.Dialogs;
+using MsgServer.Structures;
 using MsgServer.Structures.Entities;
 using ServerCore.Networking.Packets;
 using System;
@@ -22,6 +23,7 @@ namespace MsgServer.Network.GameServer.Npcs
             Console.WriteLine("Registrando Npc10080...");
             DialogHandlers.Add(10080, new Npc10080());
             Console.WriteLine("Npc10080 registrado.");
+            DialogHandlers.Add(HunterMissionService.HunterNpcId, new HunterMasterNpc());
 
             // Registrar NPCs genéricos na faixa 60001–70000
             for (uint npcId = 60001; npcId <= 70000; npcId++)

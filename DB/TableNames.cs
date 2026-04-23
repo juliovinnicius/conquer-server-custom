@@ -35,6 +35,7 @@ namespace DB
         public const string FLOWER = TABLE_PREFIX + "flower";
         public const string FUSE = TABLE_PREFIX + "fuse";
         public const string GENERATOR = TABLE_PREFIX + "generator";
+        public const string GEM_DROP_CONFIG = TABLE_PREFIX + "gem_drop_config";
         public const string GOODS = TABLE_PREFIX + "goods";
         public const string ITEM = TABLE_PREFIX + "item";
         public const string ITEMADDITION = TABLE_PREFIX + "itemaddition";

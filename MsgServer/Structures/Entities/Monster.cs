@@ -11,12 +11,14 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Drawing;
 using System.Linq;
 using Core.Common.Enums;
 using DB.Entities;
 using MsgServer.Network.GameServer.Handlers;
 using MsgServer.Structures.Actions;
+using MsgServer.Structures;
 using MsgServer.Structures.Interfaces;
 using MsgServer.Structures.Items;
 using MsgServer.Structures.World;
@@ -28,8 +30,28 @@ namespace MsgServer.Structures.Entities
 {
     public class Monster : IRole, IOnTimer, IScreenObject
     {
-        private TimeOutMS m_statusCheck = new TimeOutMS(1000);
+        // Optional account-specific drop test settings.
+        private static readonly HashSet<uint> LuckyDropAccounts = new HashSet<uint>
+        {
+        };
 
+        private static readonly ConcurrentDictionary<uint, int> LuckyBossKillCounter = new ConcurrentDictionary<uint, int>();
+
+        private const float GlobalDropSuperChance = 0.10f;
+        private const float GlobalDropEliteChance = 0.50f;
+        private const float GlobalDropUniqueChance = 1.50f;
+        private const float GlobalDropRefinedChance = 5f;
+        private const bool LuckyDropBossesOnly = false;
+        private const float LuckyDropSuperChance = 2f;
+        private const float LuckyDropEliteChance = 10f;
+        private const float LuckyDropUniqueChance = 30f;
+        private const float LuckyDropRefinedChance = 50f;
+        private const float LuckyDropBlessMultiplier = 2f;
+        private const float LuckyDropPlusMultiplier = 2f;
+        private const float LuckyTwoSocketChance = 15f;
+        private const int LuckyGuaranteedRareBossKills = 10;
+        private const float LuckyGuaranteedSuperChance = 15f;
+        private TimeOutMS m_statusCheck = new TimeOutMS(1000);
         private MsgPlayer m_pPacket;
         private FacingDirection m_pDirection;
         private DbMonstertype m_dbMonster;
@@ -725,7 +747,9 @@ namespace MsgServer.Structures.Entities
 
         private readonly DateTime m_pEventStart = new DateTime(2016, 09, 24, 00, 00, 00);
         private readonly DateTime m_pEventEnd = new DateTime(2016, 06, 25, 23, 59, 59);
-        private readonly uint[] m_pNormalGem = { 700001, 700011, 700021, 700031, 700041, 700051, 700061, 700071, 700101, 7000121 };
+        private readonly uint[] m_pNormalGem = { 700001, 700011, 700021, 700031, 700041, 700051, 700061, 700071, 700101, 700121 };
+        private readonly uint[] m_pRefinedGem = { 700002, 700012, 700022, 700032, 700042, 700052, 700062, 700072, 700102, 700122 };
+        private readonly uint[] m_pSuperGem = { 700003, 700013, 700023, 700033, 700043, 700053, 700063, 700073, 700103, 700123 };
         private readonly uint[] m_pDragonSouls = { 800000, 800014, 800016, 800017, 800110, 800512, 800513, 800415, 800722, 800720, 820056, 820057, 820071, 820072, 821030, 821032, 821028, 822053, 822055, 823052, 823053, 823054, 823055, 823056, 823057, 824017, 800616, 800320 };
 
         public void BeKill(IRole pRole)
@@ -809,8 +833,31 @@ namespace MsgServer.Structures.Entities
 
             if (Calculations.ChanceCalc(nChanceAdjust))
             {
-                int dwMoneyMin = (int)(m_dbMonster.DropMoney * 0.1f);
-                int dwMoneyMax = (int)(m_dbMonster.DropMoney * 0.3f);
+                float moneyMinRate = 0.02f;
+                float moneyMaxRate = 0.06f;
+                if (Level <= 15)
+                {
+                    moneyMinRate = 0.01f;
+                    moneyMaxRate = 0.03f;
+                }
+                else if (Level <= 40)
+                {
+                    moneyMinRate = 0.015f;
+                    moneyMaxRate = 0.045f;
+                }
+                else if (Level <= 70)
+                {
+                    moneyMinRate = 0.02f;
+                    moneyMaxRate = 0.055f;
+                }
+                else if (Level >= 100)
+                {
+                    moneyMinRate = 0.03f;
+                    moneyMaxRate = 0.08f;
+                }
+
+                int dwMoneyMin = Math.Max(1, (int)(m_dbMonster.DropMoney * moneyMinRate));
+                int dwMoneyMax = Math.Max(dwMoneyMin + 1, (int)(m_dbMonster.DropMoney * moneyMaxRate));
                 uint dwMoney = (uint)(dwMoneyMin + Calculations.Random.Next(dwMoneyMax - dwMoneyMin) + 1);
 
                 int nHeapNum = 1 + Calculations.Random.Next(3);
@@ -823,12 +870,12 @@ namespace MsgServer.Structures.Entities
                     {
                         switch (pActionUser.Owner.VipLevel)
                         {
-                            case 1: dwMoneyTmp = (uint)(dwMoneyTmp * .02f); break;
-                            case 2: dwMoneyTmp = (uint)(dwMoneyTmp * .04f); break;
-                            case 3: dwMoneyTmp = (uint)(dwMoneyTmp * .06f); break;
-                            case 4: dwMoneyTmp = (uint)(dwMoneyTmp * .08f); break;
-                            case 5: dwMoneyTmp = (uint)(dwMoneyTmp * .10f); break;
-                            case 6: dwMoneyTmp = (uint)(dwMoneyTmp * .12f); break;
+                            case 1: dwMoneyTmp = (uint)(dwMoneyTmp * 1.02f); break;
+                            case 2: dwMoneyTmp = (uint)(dwMoneyTmp * 1.04f); break;
+                            case 3: dwMoneyTmp = (uint)(dwMoneyTmp * 1.06f); break;
+                            case 4: dwMoneyTmp = (uint)(dwMoneyTmp * 1.08f); break;
+                            case 5: dwMoneyTmp = (uint)(dwMoneyTmp * 1.10f); break;
+                            case 6: dwMoneyTmp = (uint)(dwMoneyTmp * 1.12f); break;
                         }
                     }
                     DropMoney(dwMoneyTmp, idMapItemOwner);
@@ -961,10 +1008,10 @@ namespace MsgServer.Structures.Entities
 
             if (!IsPkKiller() && !IsGuard() && !IsEvilKiller() && !IsDynaMonster() && !IsDynaNpc())
             {
-                if (Calculations.ChanceCalc(.1f))
+                if (!TryDropConfiguredGem(idMapItemOwner) && Calculations.ChanceCalc(.1f))
                 {
                     uint dGem = m_pNormalGem[ThreadSafeRandom.RandGet(m_pNormalGem.Length) % m_pNormalGem.Length];
-                    DropItem(dGem, idMapItemOwner, 0, 0, 0, 0); // normal gems
+                    DropItem(dGem, idMapItemOwner, 0, 0, 0, 0); // fallback normal gems
                 }
             }
 
@@ -996,9 +1043,21 @@ namespace MsgServer.Structures.Entities
                     nDropNum = 1; // drop 1 item
             }
 
+            Character killer = pRole as Character;
+            bool luckyBossDropActive = IsLuckyDropActive(killer);
+            bool guaranteedRareDrop = TryActivateLuckyGuaranteedRare(killer);
+            bool droppedRareItem = false;
+
+            if (guaranteedRareDrop && nDropNum == 0)
+                nDropNum = 1;
+
+            if (IsLuckyDropActive(killer) && !IsBoss && nDropNum == 0)
+                nDropNum = 1;
+
             for (int i = 0; i < nDropNum; i++)
             {
-                uint idItemtype = GetDropItem();
+                bool forceRareDrop = guaranteedRareDrop && i == 0;
+                uint idItemtype = GetDropItem(killer, forceRareDrop);
 
                 DbItemtype itemtype;
                 if (!ServerKernel.Itemtype.TryGetValue(idItemtype, out itemtype))
@@ -1006,21 +1065,40 @@ namespace MsgServer.Structures.Entities
 
                 byte nDmg = 0;
                 byte nPlus = 0;
+                SocketGem socketOne = SocketGem.NO_SOCKET;
+                SocketGem socketTwo = SocketGem.NO_SOCKET;
 
-                if (Calculations.ChanceCalc(.5f))
-                {
-                    // bless
+                if (Calculations.ChanceCalc(.5f * GetLuckyBlessMultiplier(killer)))
                     nDmg = (byte)(Calculations.ChanceCalc(10) ? 5 : 3);
-                }
-                if (Calculations.ChanceCalc(.3f))
-                {
-                    // plus
+
+                if (Calculations.ChanceCalc(.3f * GetLuckyPlusMultiplier(killer)))
                     nPlus = 1;
+
+                if (TryRollLuckyTwoSocket(killer, itemtype))
+                {
+                    socketOne = SocketGem.EMPTY_SOCKET;
+                    socketTwo = SocketGem.EMPTY_SOCKET;
+                    killer?.Send($"Lucky drop: {itemtype.Name} rolled with 2 sockets.", ChatTone.TOP_LEFT);
                 }
 
-                if (!DropItem(itemtype, idMapItemOwner, nPlus, nDmg, 0, (short)Calculations.Random.Next(-200, 300)))
+                bool rareItem = IsRareQuality(idItemtype);
+                if (rareItem)
+                {
+                    droppedRareItem = true;
+                    BroadcastLuckyDrop(killer, itemtype, idItemtype, socketTwo == SocketGem.EMPTY_SOCKET, forceRareDrop);
+                }
+                else if (socketTwo == SocketGem.EMPTY_SOCKET)
+                {
+                    BroadcastLuckyDrop(killer, itemtype, idItemtype, true, forceRareDrop);
+                }
+
+                if (!DropItem(itemtype, idMapItemOwner, nPlus, nDmg, 0,
+                    (short)Calculations.Random.Next(-200, 300), socketOne, socketTwo))
                     break;
             }
+
+            if (luckyBossDropActive && droppedRareItem)
+                ResetLuckyBossKillCounter(killer);
 
             #region CloudSaint's Jar Kills
             if (pRole.IsPlayer())
@@ -1037,21 +1115,25 @@ namespace MsgServer.Structures.Entities
                 {
                     quest.AddKills();
                 }
+
+                HunterMissionService.RegisterKill(pUser, m_dbMonster);
             }
             #endregion
         }
 
-        public bool DropItem(uint idItemtype, uint idOwner, byte nMagic3, byte nBless, byte nEnchant, short sExtraDura)
+        public bool DropItem(uint idItemtype, uint idOwner, byte nMagic3, byte nBless, byte nEnchant, short sExtraDura,
+            SocketGem socketOne = SocketGem.NO_SOCKET, SocketGem socketTwo = SocketGem.NO_SOCKET)
         {
             DbItemtype db;
             if (ServerKernel.Itemtype.TryGetValue(idItemtype, out db))
             {
-                return DropItem(db, idOwner, nMagic3, nBless, nEnchant, sExtraDura);
+                return DropItem(db, idOwner, nMagic3, nBless, nEnchant, sExtraDura, socketOne, socketTwo);
             }
             return false;
         }
 
-        public bool DropItem(DbItemtype idItemtype, uint idOwner, byte nMagic3, byte nBless, byte nEnchant, short sExtraDura)
+        public bool DropItem(DbItemtype idItemtype, uint idOwner, byte nMagic3, byte nBless, byte nEnchant,
+            short sExtraDura, SocketGem socketOne = SocketGem.NO_SOCKET, SocketGem socketTwo = SocketGem.NO_SOCKET)
         {
             if (idItemtype == null) return true;
 
@@ -1060,7 +1142,8 @@ namespace MsgServer.Structures.Entities
             {
                 var pMapItem = new MapItem();
 
-                if (pMapItem.Create((uint)Map.FloorItem, Map, pos, idItemtype, idOwner, nMagic3, nBless, sExtraDura))
+                if (pMapItem.Create((uint)Map.FloorItem, Map, pos, idItemtype, idOwner, nMagic3, nBless,
+                    sExtraDura, socketOne, socketTwo))
                 {
                     return true;
                 }
@@ -1100,7 +1183,7 @@ namespace MsgServer.Structures.Entities
             490000, 500000, 510000, 530000, 540000, 560000, 561000, 580000, 601000, 610000
         };
 
-        public uint GetDropItem()
+        public uint GetDropItem(Character killer = null, bool forceRareDrop = false)
         {
             /*
              * 0 = armet
@@ -1114,101 +1197,482 @@ namespace MsgServer.Structures.Entities
              * 8 = mp
              */
             var possibleDrops = new List<int>();
-            if (m_dbMonster.DropArmet != 0)
+            if (m_dbMonster.DropArmet != 0 && HasEligibleDropBaseForType(0))
                 possibleDrops.Add(0);
-            if (m_dbMonster.DropNecklace != 0)
+            if (m_dbMonster.DropNecklace != 0 && HasEligibleDropBaseForType(1))
                 possibleDrops.Add(1);
-            if (m_dbMonster.DropArmor != 0)
+            if (m_dbMonster.DropArmor != 0 && HasEligibleDropBaseForType(2))
                 possibleDrops.Add(2);
-            if (m_dbMonster.DropRing != 0)
+            if (m_dbMonster.DropRing != 0 && HasEligibleDropBaseForType(3))
                 possibleDrops.Add(3);
-            if (m_dbMonster.DropWeapon != 0)
+            if (m_dbMonster.DropWeapon != 0 && HasEligibleDropBaseForType(4))
                 possibleDrops.Add(4);
-            if (m_dbMonster.DropShield != 0)
+            if (m_dbMonster.DropShield != 0 && HasEligibleDropBaseForType(5))
                 possibleDrops.Add(5);
-            if (m_dbMonster.DropShoes != 0)
+            if (m_dbMonster.DropShoes != 0 && HasEligibleDropBaseForType(6))
                 possibleDrops.Add(6);
-            if (m_dbMonster.DropHp != 0)
+
+            bool forceEquipmentDrop = IsLuckyDropActive(killer) && !IsBoss;
+
+            if (!forceEquipmentDrop && m_dbMonster.DropHp != 0)
                 possibleDrops.Add(7);
-            if (m_dbMonster.DropMp != 0)
+            if (!forceEquipmentDrop && m_dbMonster.DropMp != 0)
                 possibleDrops.Add(8);
 
             if (possibleDrops.Count <= 0)
                 return 0;
-
             int type = possibleDrops[Calculations.Random.Next(possibleDrops.Count) % possibleDrops.Count];
-            uint dwItemId = 0;
-
             switch (type)
             {
-                case 0:
-                    dwItemId += (uint)m_dropHeadgear[Calculations.Random.Next(m_dropHeadgear.Length - 1)];
-                    dwItemId += (uint)(m_dbMonster.DropArmet * 10);
-                    break;
-                case 1:
-                    dwItemId += (uint)m_dropNecklace[Calculations.Random.Next(m_dropNecklace.Length - 1)];
-                    dwItemId += (uint)(m_dbMonster.DropNecklace * 10);
-                    break;
-                case 2:
-                    dwItemId += (uint)m_dropArmor[Calculations.Random.Next(m_dropArmor.Length - 1)];
-                    dwItemId += (uint)(m_dbMonster.DropArmor * 10);
-                    break;
-                case 3:
-                    dwItemId += (uint)m_dropRing[Calculations.Random.Next(m_dropRing.Length - 1)];
-                    dwItemId += (uint)(m_dbMonster.DropRing * 10);
-                    break;
-                case 4:
-                    dwItemId += (uint)m_dropWeapon[Calculations.Random.Next(m_dropWeapon.Length - 1)];
-                    dwItemId += (uint)(m_dbMonster.DropWeapon * 10);
-                    break;
-                case 5:
-                    dwItemId += 900000;
-                    dwItemId += (uint)(m_dbMonster.DropShield * 10);
-                    break;
-                case 6:
-                    dwItemId += 160000;
-                    dwItemId += (uint)(m_dbMonster.DropShoes * 10);
-                    break;
                 case 7:
                     return m_dbMonster.DropHp;
                 case 8:
                     return m_dbMonster.DropMp;
-                default:
-                    return 0;
             }
 
-            uint nNewLev = (uint)(((dwItemId % 100) / 10) + Calculations.Random.Next(-2, 2));
+            int targetTier = RollDropTierFromMonsterLevel();
+            if (targetTier <= 0)
+                return 0;
 
-            switch (type)
+            uint dwItemId = RollDropBaseForClassBalance(type, targetTier);
+            if (dwItemId == 0)
+                return 0;
+
+            int tier = RollDropTierForBaseAndMonsterLevel((int)dwItemId, targetTier);
+            if (tier <= 0)
+                return 0;
+
+            dwItemId += (uint)(tier * 10);
+
+            float superChance = GetLuckySuperChance(killer);
+            float eliteChance = GetLuckyEliteChance(killer);
+            float uniqueChance = GetLuckyUniqueChance(killer);
+            float refinedChance = GetLuckyRefinedChance(killer);
+
+            if (forceRareDrop)
             {
-                case 0:
-                case 2:
-                case 5:
-                    if (nNewLev > 0 && nNewLev <= 10)
-                        dwItemId += (nNewLev) * 10;
-                    break;
-                case 1:
-                case 3:
-                case 6:
-                    if (nNewLev > 0 && nNewLev <= 24)
-                        dwItemId += (nNewLev) * 10;
-                    break;
-                case 4:
-                    if (nNewLev > 0 && nNewLev <= 33)
-                        dwItemId += (nNewLev) * 10;
-                    break;
+                dwItemId += Calculations.ChanceCalc(LuckyGuaranteedSuperChance) ? 9u : 8u;
+                return dwItemId;
             }
 
-            if (Calculations.ChanceCalc(0.01f)) dwItemId += 9; // super
-            else if (Calculations.ChanceCalc(0.05f)) dwItemId += 8; // elite
-            else if (Calculations.ChanceCalc(0.1f)) dwItemId += 7; // unique
-            else if (Calculations.ChanceCalc(0.2f)) dwItemId += 6; // refined
+            if (Calculations.ChanceCalc(superChance)) dwItemId += 9; // super
+            else if (Calculations.ChanceCalc(eliteChance)) dwItemId += 8; // elite
+            else if (Calculations.ChanceCalc(uniqueChance)) dwItemId += 7; // unique
+            else if (Calculations.ChanceCalc(refinedChance)) dwItemId += 6; // refined
             else if (Calculations.ChanceCalc(0.1f) && type == 4) dwItemId += 0; // fixed
             else dwItemId += (uint)Calculations.Random.Next(3, 5); // normal
 
             return dwItemId;
         }
 
+        private int GetBaseTierFromMonsterLevel()
+        {
+            if (Level <= 15)
+                return 1;
+
+            if (Level <= 30)
+                return 3;
+
+            if (Level <= 50)
+                return 5;
+
+            if (Level <= 70)
+                return 7;
+
+            if (Level <= 90)
+                return 8;
+
+            return 9;
+        }
+
+        private int RollDropTierFromMonsterLevel()
+        {
+            int baseTier = GetBaseTierFromMonsterLevel();
+            int roll = Calculations.Random.Next(100);
+
+            if (roll < 70)
+                return baseTier;
+
+            if (roll < 90)
+                return Math.Max(1, baseTier - 1);
+
+            return Math.Min(9, baseTier + 1);
+        }
+
+        private int RollDropTierForBaseAndMonsterLevel(int baseId, int fallbackTier)
+        {
+            if (!TryGetDropRepresentativeForMonsterLevel(baseId, out DbItemtype itemtype))
+                return fallbackTier;
+
+            int tier = GetDropTierFromItemType(itemtype.Type);
+            return tier > 0 ? tier : fallbackTier;
+        }
+
+        private bool HasEligibleDropBaseForType(int type)
+        {
+            int[] categoryBases = GetDropCategoryBases(type);
+            return categoryBases != null && categoryBases.Any(x => TryGetDropRepresentativeForMonsterLevel(x, out _));
+        }
+
+        private int GetMinimumDropItemLevel()
+        {
+            if (Level <= 15)
+                return 0;
+
+            if (Level <= 40)
+                return Math.Max(0, Level - 10);
+
+            if (Level <= 70)
+                return Math.Max(0, Level - 12);
+
+            return Math.Max(0, Level - 15);
+        }
+
+        private int GetMaximumDropItemLevel()
+        {
+            if (Level <= 15)
+                return Level + 5;
+
+            if (Level <= 40)
+                return Level + 6;
+
+            if (Level <= 70)
+                return Level + 8;
+
+            if (Level <= 100)
+                return Level + 10;
+
+            return Math.Min(130, Level + 12);
+        }
+
+        private int GetDropTierFromItemType(uint itemType)
+        {
+            return (int)((itemType / 10) % 10);
+        }
+
+        private bool TryGetDropRepresentativeForMonsterLevel(int baseId, out DbItemtype itemtype)
+        {
+            int minReqLevel = GetMinimumDropItemLevel();
+            int maxReqLevel = GetMaximumDropItemLevel();
+            DbItemtype bestInRange = null;
+            int bestInRangeScore = int.MaxValue;
+            DbItemtype bestBelowRange = null;
+            int bestBelowRangeLevel = -1;
+
+            for (int tier = 1; tier <= 9; tier++)
+            {
+                if (!TryGetRepresentativeDropItemtype(baseId, tier, out DbItemtype candidate))
+                    continue;
+
+                int reqLevel = candidate.ReqLevel;
+                if (reqLevel > maxReqLevel)
+                    continue;
+
+                if (reqLevel < minReqLevel)
+                {
+                    if (reqLevel > bestBelowRangeLevel)
+                    {
+                        bestBelowRange = candidate;
+                        bestBelowRangeLevel = reqLevel;
+                    }
+                    continue;
+                }
+
+                int score = Math.Abs(reqLevel - Level);
+                if (reqLevel > Level)
+                    score += 4;
+
+                if (bestInRange == null || score < bestInRangeScore || (score == bestInRangeScore && reqLevel > bestInRange.ReqLevel))
+                {
+                    bestInRange = candidate;
+                    bestInRangeScore = score;
+                }
+            }
+
+            itemtype = bestInRange ?? bestBelowRange;
+            return itemtype != null;
+        }
+        private uint RollDropBaseForClassBalance(int type, int tier)
+        {
+            int[] categoryBases = GetDropCategoryBases(type);
+            if (categoryBases == null || categoryBases.Length == 0)
+                return 0;
+
+            int[] eligibleBases = categoryBases.Where(x => TryGetDropRepresentativeForMonsterLevel(x, out _)).ToArray();
+            if (eligibleBases.Length <= 0)
+                return 0;
+
+            if (!ShouldBalanceDropByClass(type))
+                return (uint)eligibleBases[Calculations.Random.Next(eligibleBases.Length) % eligibleBases.Length];
+
+            List<int> availableGroups = GetAvailableDropProfessionGroups(eligibleBases);
+            if (availableGroups.Count <= 0)
+                return (uint)eligibleBases[Calculations.Random.Next(eligibleBases.Length) % eligibleBases.Length];
+
+            int selectedGroup = availableGroups[Calculations.Random.Next(availableGroups.Count) % availableGroups.Count];
+            int[] filteredBases = eligibleBases.Where(x => MatchesDropProfessionGroup(x, selectedGroup)).ToArray();
+            if (filteredBases.Length <= 0)
+                return (uint)eligibleBases[Calculations.Random.Next(eligibleBases.Length) % eligibleBases.Length];
+
+            return (uint)filteredBases[Calculations.Random.Next(filteredBases.Length) % filteredBases.Length];
+        }
+
+        private int[] GetDropCategoryBases(int type)
+        {
+            switch (type)
+            {
+                case 0:
+                    return m_dropHeadgear;
+                case 1:
+                    return m_dropNecklace;
+                case 2:
+                    return m_dropArmor;
+                case 3:
+                    return m_dropRing;
+                case 4:
+                    return m_dropWeapon;
+                case 5:
+                    return new[] { 900000 };
+                case 6:
+                    return new[] { 160000 };
+                default:
+                    return Array.Empty<int>();
+            }
+        }
+
+        private bool ShouldBalanceDropByClass(int type)
+        {
+            return type == 0 || type == 2 || type == 4;
+        }
+
+        private List<int> GetAvailableDropProfessionGroups(int[] categoryBases)
+        {
+            var result = new List<int>();
+            for (int group = 0; group < 4; group++)
+            {
+                if (categoryBases.Any(x => MatchesDropProfessionGroup(x, group)))
+                    result.Add(group);
+            }
+
+            return result;
+        }
+
+        private bool MatchesDropProfessionGroup(int baseId, int professionGroup)
+        {
+            if (!TryGetDropRepresentativeForMonsterLevel(baseId, out DbItemtype itemtype))
+                return false;
+
+            byte reqProfession = itemtype.ReqProfession;
+            switch (professionGroup)
+            {
+                case 0:
+                    return reqProfession >= 10 && reqProfession <= 15;
+                case 1:
+                    return reqProfession >= 20 && reqProfession <= 25;
+                case 2:
+                    return reqProfession >= 40 && reqProfession <= 45;
+                case 3:
+                    return reqProfession >= 100;
+                default:
+                    return false;
+            }
+        }
+
+        private bool TryGetRepresentativeDropItemtype(int baseId, int tier, out DbItemtype itemtype)
+        {
+            int[] qualities = { 3, 4, 6, 7, 8, 9 };
+            foreach (int quality in qualities)
+            {
+                uint itemType = (uint)(baseId + (tier * 10) + quality);
+                if (ServerKernel.Itemtype.TryGetValue(itemType, out itemtype))
+                    return true;
+            }
+
+            itemtype = null;
+            return false;
+        }
+
+        private bool TryDropConfiguredGem(uint idOwner)
+        {
+            DbGemDropConfig rule = GetGemDropRule();
+            if (rule == null || rule.DropChance <= 0 || !Calculations.ChanceCalc(rule.DropChance))
+                return false;
+
+            uint gemType = RollGemItemType(rule);
+            if (gemType == 0)
+                return false;
+
+            DropItem(gemType, idOwner, 0, 0, 0, 0);
+            return true;
+        }
+
+        private DbGemDropConfig GetGemDropRule()
+        {
+            if (ServerKernel.GemDropConfigs == null || ServerKernel.GemDropConfigs.Count == 0)
+                return null;
+
+            DbGemDropConfig bestMatch = null;
+            int bestSpan = int.MaxValue;
+
+            foreach (var rule in ServerKernel.GemDropConfigs)
+            {
+                if (rule == null || rule.Enabled == 0)
+                    continue;
+
+                if (rule.BossOnly != 0 && !IsBoss)
+                    continue;
+
+                if (Level < rule.MinMonsterLevel || Level > rule.MaxMonsterLevel)
+                    continue;
+
+                int span = rule.MaxMonsterLevel - rule.MinMonsterLevel;
+                if (bestMatch == null
+                    || rule.BossOnly > bestMatch.BossOnly
+                    || (rule.BossOnly == bestMatch.BossOnly && span < bestSpan)
+                    || (rule.BossOnly == bestMatch.BossOnly && span == bestSpan && rule.MinMonsterLevel > bestMatch.MinMonsterLevel))
+                {
+                    bestMatch = rule;
+                    bestSpan = span;
+                }
+            }
+
+            return bestMatch;
+        }
+
+        private uint RollGemItemType(DbGemDropConfig rule)
+        {
+            float normalChance = Math.Max(0f, rule.NormalChance);
+            float refinedChance = Math.Max(0f, rule.RefinedChance);
+            float superChance = Math.Max(0f, rule.SuperChance);
+            float totalChance = normalChance + refinedChance + superChance;
+
+            if (totalChance <= 0)
+                return 0;
+
+            float roll = (ThreadSafeRandom.RandGet(10000) + 1) / 100f;
+            float scaledRoll = (roll / 100f) * totalChance;
+            uint[] pool;
+
+            if (scaledRoll <= superChance)
+                pool = m_pSuperGem;
+            else if (scaledRoll <= superChance + refinedChance)
+                pool = m_pRefinedGem;
+            else
+                pool = m_pNormalGem;
+
+            return pool[ThreadSafeRandom.RandGet(pool.Length) % pool.Length];
+        }
+        private bool HasLuckyDropBonus(Character killer)
+        {
+            return killer?.Owner != null && LuckyDropAccounts.Contains(killer.Owner.AccountIdentity);
+        }
+
+        private bool IsLuckyDropActive(Character killer)
+        {
+            return HasLuckyDropBonus(killer) && (!LuckyDropBossesOnly || IsBoss);
+        }
+
+        private float GetLuckySuperChance(Character killer)
+        {
+            return IsLuckyDropActive(killer) ? LuckyDropSuperChance : GlobalDropSuperChance;
+        }
+
+        private float GetLuckyEliteChance(Character killer)
+        {
+            return IsLuckyDropActive(killer) ? LuckyDropEliteChance : GlobalDropEliteChance;
+        }
+
+        private float GetLuckyUniqueChance(Character killer)
+        {
+            return IsLuckyDropActive(killer) ? LuckyDropUniqueChance : GlobalDropUniqueChance;
+        }
+
+        private float GetLuckyRefinedChance(Character killer)
+        {
+            return IsLuckyDropActive(killer) ? LuckyDropRefinedChance : GlobalDropRefinedChance;
+        }
+
+        private float GetLuckyBlessMultiplier(Character killer)
+        {
+            return IsLuckyDropActive(killer) ? LuckyDropBlessMultiplier : 1f;
+        }
+
+        private float GetLuckyPlusMultiplier(Character killer)
+        {
+            return IsLuckyDropActive(killer) ? LuckyDropPlusMultiplier : 1f;
+        }
+
+        private bool TryRollLuckyTwoSocket(Character killer, DbItemtype itemtype)
+        {
+            return IsLuckyDropActive(killer)
+                   && itemtype != null
+                   && CanRollLuckySockets(itemtype.Type)
+                   && Calculations.ChanceCalc(LuckyTwoSocketChance);
+        }
+
+        private bool TryActivateLuckyGuaranteedRare(Character killer)
+        {
+            if (!IsLuckyDropActive(killer))
+                return false;
+
+            uint accountId = killer.Owner.AccountIdentity;
+            int killCount = LuckyBossKillCounter.AddOrUpdate(accountId, 1, (_, current) => current + 1);
+            if (killCount < LuckyGuaranteedRareBossKills)
+                return false;
+
+            LuckyBossKillCounter[accountId] = 0;
+            killer.Send($"Lucky guarantee activated after {LuckyGuaranteedRareBossKills} boss kills.", ChatTone.TOP_LEFT);
+            return true;
+        }
+
+        private void ResetLuckyBossKillCounter(Character killer)
+        {
+            if (!HasLuckyDropBonus(killer))
+                return;
+
+            LuckyBossKillCounter[killer.Owner.AccountIdentity] = 0;
+        }
+
+        private static bool CanRollLuckySockets(uint itemType)
+        {
+            int sort = (int)(itemType / 100000);
+            bool isArrow = itemType / 1000 == 1050;
+            bool isShield = itemType / 1000 == 900;
+            return (!isArrow && sort < 7) || isShield;
+        }
+
+        private static bool IsRareQuality(uint itemType)
+        {
+            return itemType % 10 >= 8;
+        }
+
+        private static string GetQualityName(uint itemType)
+        {
+            switch (itemType % 10)
+            {
+                case 9:
+                    return "Super";
+                case 8:
+                    return "Elite";
+                case 7:
+                    return "Unique";
+                case 6:
+                    return "Refined";
+                default:
+                    return "Normal";
+            }
+        }
+
+        private void BroadcastLuckyDrop(Character killer, DbItemtype itemtype, uint itemType, bool twoSocket, bool guaranteed)
+        {
+            if (killer == null || itemtype == null)
+                return;
+
+            string quality = GetQualityName(itemType);
+            string bonusText = twoSocket ? " with 2 sockets" : string.Empty;
+            string sourceText = guaranteed ? " from the lucky guarantee" : " from a boss";
+            ServerKernel.SendMessageToAll($"{killer.Name} found a {quality} {itemtype.Name}{bonusText}{sourceText}!", ChatTone.BROADCAST);
+        }
         public void DelMonster(bool bNow)
         {
             if (IsDeleted())
@@ -2688,3 +3152,15 @@ namespace MsgServer.Structures.Entities
             WALKMODE_RUN_DIR7 = 27;
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+

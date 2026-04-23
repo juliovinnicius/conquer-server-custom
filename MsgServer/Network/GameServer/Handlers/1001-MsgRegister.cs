@@ -235,8 +235,8 @@ namespace MsgServer.Network.GameServer.Handlers
                         WhiteRoses = 0,
                         EnlightPoints = 0,
                         HeavenBlessing = (uint)(UnixTimestamp.Timestamp() + 60 * 60 * 24 * 30),
-                        ExperienceExpires = (uint)(UnixTimestamp.Timestamp() + 60 * 60 * 24),
-                        ExperienceMultipler = 10
+                        ExperienceExpires = 0,
+                        ExperienceMultipler = 1
                     };
 
                     if (pRepository.CreateNewCharacter(newUser))
